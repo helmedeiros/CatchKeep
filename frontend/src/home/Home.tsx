@@ -11,6 +11,7 @@ import { HostStatus } from "../host/HostStatus";
 import { OtherDevices } from "../host/OtherDevices";
 import { StartAtLogin } from "../host/StartAtLogin";
 import { DownloadAllBackup, DownloadMyBackup } from "../backup/DownloadBackup";
+import { RestoreBackup } from "../backup/RestoreBackup";
 import { SignInLog } from "../host/SignInLog";
 import { KeepCard } from "../keep/KeepCard";
 import { MakeRoom } from "../plan/MakeRoom";
@@ -186,6 +187,7 @@ function More({
         <StartAtLogin />
         <SignInLog />
         <DownloadAllBackup />
+        <RestoreBackup />
       </section>
       <button
         type="button"
