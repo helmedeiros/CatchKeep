@@ -3,6 +3,7 @@ import { Home } from "./home/Home";
 import { HostStatus } from "./host/HostStatus";
 import { OtherDevices } from "./host/OtherDevices";
 import { StartAtLogin } from "./host/StartAtLogin";
+import { DownloadAllBackup } from "./backup/DownloadBackup";
 import { SignInLog } from "./host/SignInLog";
 import { SignedOut } from "./session/SignedOut";
 import { useMe } from "./session/useSession";
@@ -39,6 +40,7 @@ function Session() {
         <OtherDevices />
         <StartAtLogin />
         <SignInLog />
+        <DownloadAllBackup />
       </section>
     </>
   );
