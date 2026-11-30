@@ -68,7 +68,7 @@ Keep the computer on and awake while others use it. On a Mac, tick **Start Catch
 
 ## Status
 
-Early development. The plan is in [`spec/developer-spec.md`](spec/developer-spec.md).
+Version 1 is out: everything under "What you can do today" works, and later versions will restore V1 backups. Next is the history and insights screen. The plan is in [`spec/developer-spec.md`](spec/developer-spec.md).
 
 ## Development
 
