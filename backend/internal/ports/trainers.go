@@ -68,6 +68,14 @@ type Backups interface {
 	// set, to w. It leaves out sessions, the sign-in log and unfinished
 	// imports.
 	Export(ctx context.Context, w io.Writer, only domain.TrainerID, m domain.BackupManifest) (domain.BackupManifest, error)
+	// Preview checks a backup and says what restoring it would do. It
+	// returns domain.ErrBackupInvalid, domain.ErrBackupTooNew or
+	// *domain.ProfileNameTakenError for a backup that cannot be restored.
+	Preview(ctx context.Context, backup []byte) (domain.RestorePreview, error)
+	// Restore replaces the profiles in the backup with their backed-up
+	// data in one transaction, signing them out; other profiles stay. It
+	// fails as Preview does, changing nothing.
+	Restore(ctx context.Context, backup []byte) (domain.RestorePreview, error)
 }
 
 // Tokens generates unguessable session tokens.

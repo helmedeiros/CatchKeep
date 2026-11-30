@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -264,4 +266,53 @@ func (s *server) GetBackup(ctx context.Context, req GetBackupRequestObject) (Get
 		Body: &out, ContentLength: int64(out.Len()),
 		Headers: GetBackup200ResponseHeaders{ContentDisposition: &disposition},
 	}, nil
+}
+
+// maxBackupBytes bounds uploaded backups.
+const maxBackupBytes = 256 << 20
+
+func (s *server) RestoreBackup(ctx context.Context, req RestoreBackupRequestObject) (RestoreBackupResponseObject, error) {
+	if !isAdmin(ctx) {
+		return RestoreBackup403JSONResponse{ErrorJSONResponse(adminOnly())}, nil
+	}
+	backup, err := io.ReadAll(io.LimitReader(req.Body, maxBackupBytes+1))
+	if tooLarge(err) || len(backup) > maxBackupBytes {
+		return RestoreBackup413JSONResponse(errorBody(codePayloadTooLarge, "The file is larger than 256 MB.")), nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read backup: %w", err)
+	}
+	confirm := req.Params.Confirm != nil && *req.Params.Confirm
+	restore := s.services.Backups.Preview
+	if confirm {
+		restore = s.services.Backups.Restore
+	}
+	p, err := restore(ctx, backup)
+	var taken *domain.ProfileNameTakenError
+	switch {
+	case errors.Is(err, domain.ErrBackupInvalid):
+		return RestoreBackup422JSONResponse(errorBody(codeBackupInvalid, "This isn't a CatchKeep backup, or it is damaged.")), nil
+	case errors.Is(err, domain.ErrBackupTooNew):
+		return RestoreBackup422JSONResponse(errorBody(codeBackupTooNew, "This backup comes from a newer CatchKeep. Update CatchKeep, then restore it.")), nil
+	case errors.As(err, &taken):
+		return RestoreBackup409JSONResponse(errorBody(codeNameTaken, "Another profile here is already called "+taken.DisplayName+". Rename it, then restore.")), nil
+	case err != nil:
+		return nil, err
+	}
+	if confirm {
+		slog.InfoContext(ctx, "backup restored", "profiles", len(p.Profiles), "made by", p.Manifest.AppVersion)
+	}
+	out := RestoreBackup200JSONResponse{
+		Restored: confirm, AppVersion: p.Manifest.AppVersion, CreatedAt: p.Manifest.CreatedAt,
+		SchemaVersion: p.Manifest.SchemaVersion, Profiles: make([]RestoreProfile, 0, len(p.Profiles)),
+	}
+	for _, rp := range p.Profiles {
+		r := RestoreProfile{Id: ProfileId(rp.ID), DisplayName: rp.DisplayName, Pokemon: rp.Pokemon, Replaces: rp.Replaces}
+		if rp.Replaces {
+			current := rp.CurrentPokemon
+			r.CurrentPokemon = &current
+		}
+		out.Profiles = append(out.Profiles, r)
+	}
+	return out, nil
 }

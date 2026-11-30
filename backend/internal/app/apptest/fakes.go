@@ -168,8 +168,9 @@ func (l *SignInLog) Kinds() []domain.SignInKind {
 // Backups is a ports.Backups that writes the manifest's version and notes
 // whose data was asked for.
 type Backups struct {
-	mu   sync.Mutex
-	Only []domain.TrainerID
+	mu       sync.Mutex
+	Only     []domain.TrainerID
+	Restored int
 }
 
 // Export implements ports.Backups.
@@ -180,6 +181,29 @@ func (b *Backups) Export(_ context.Context, w io.Writer, only domain.TrainerID, 
 	m.Format = domain.BackupFormat
 	_, err := io.WriteString(w, "backup of "+m.AppVersion)
 	return m, err
+}
+
+// Preview implements ports.Backups: a backup it wrote previews as one
+// profile, anything else is invalid.
+func (b *Backups) Preview(_ context.Context, backup []byte) (domain.RestorePreview, error) {
+	if !strings.HasPrefix(string(backup), "backup of ") {
+		return domain.RestorePreview{}, domain.ErrBackupInvalid
+	}
+	return domain.RestorePreview{
+		Manifest: domain.BackupManifest{Format: domain.BackupFormat, AppVersion: strings.TrimPrefix(string(backup), "backup of ")},
+		Profiles: []domain.RestoreProfile{{BackupProfile: domain.BackupProfile{ID: "01JD2Z8Q4M8V7Y6X5W4T3S2R1P", DisplayName: "Ash"}, Pokemon: 3}},
+	}, nil
+}
+
+// Restore implements ports.Backups, noting that it ran.
+func (b *Backups) Restore(ctx context.Context, backup []byte) (domain.RestorePreview, error) {
+	p, err := b.Preview(ctx, backup)
+	if err == nil {
+		b.mu.Lock()
+		b.Restored++
+		b.mu.Unlock()
+	}
+	return p, err
 }
 
 // SessionStore is an in-memory ports.Sessions.

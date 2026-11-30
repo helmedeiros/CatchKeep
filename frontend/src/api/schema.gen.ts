@@ -82,6 +82,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a .catchkeep backup, then restore it.
+         * @description Without confirm, nothing changes: the reply previews what restoring would do. With confirm=true, the profiles in the backup replace the same profiles here in one step and are signed out; other profiles stay. A backup from an older CatchKeep is upgraded first. Only the computer running CatchKeep may restore.
+         */
+        post: operations["restoreBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sign-ins": {
         parameters: {
             query?: never;
@@ -596,6 +616,27 @@ export interface components {
         };
         AutostartInput: {
             enabled: boolean;
+        };
+        RestorePreview: {
+            /** @description The backup was restored; false for a preview. */
+            restored: boolean;
+            /** @description The CatchKeep version that made the backup. */
+            appVersion: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            schemaVersion: number;
+            profiles: components["schemas"]["RestoreProfile"][];
+        };
+        RestoreProfile: {
+            id: components["schemas"]["ProfileId"];
+            displayName: string;
+            /** @description Pokémon in the backup. */
+            pokemon: number;
+            /** @description A profile with this id is here now and will be replaced. */
+            replaces: boolean;
+            /** @description Pokémon the profile here has now, when it replaces one. */
+            currentPokemon?: number;
         };
         SignInLog: {
             entries: components["schemas"]["SignInEntry"][];
@@ -1159,6 +1200,53 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    restoreBackup: {
+        parameters: {
+            query?: {
+                confirm?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description What restoring does, and whether it was done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestorePreview"];
+                };
+            };
+            403: components["responses"]["Error"];
+            /** @description A profile in the backup has a name another profile here uses (DISPLAY_NAME_TAKEN). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["Error"];
+            /** @description Not a CatchKeep backup, a damaged one (BACKUP_INVALID), or one from a newer CatchKeep (BACKUP_TOO_NEW). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

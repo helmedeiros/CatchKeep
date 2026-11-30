@@ -33,8 +33,11 @@ func secureHeaders(next http.Handler) http.Handler {
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := int64(maxJSONBytes)
-		if r.URL.Path == BaseURL+"/imports" {
+		switch r.URL.Path {
+		case BaseURL + "/imports":
 			limit = maxImportBytes + 1
+		case BaseURL + "/restore":
+			limit = maxBackupBytes + 1
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
@@ -81,8 +84,8 @@ func checkHost(names func() []string) func(http.Handler) http.Handler {
 
 // blockCrossSite refuses changes that did not come from CatchKeep's own
 // page (spec SEC-08): another site's form or script must not create
-// profiles, reset PINs or change a collection. Bodies must be JSON, or CSV
-// for uploads, which a plain form cannot send.
+// profiles, reset PINs or change a collection. Bodies must be JSON, CSV
+// for imports or a zip for restores, which a plain form cannot send.
 func blockCrossSite(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
@@ -112,5 +115,13 @@ func allowedBody(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	return media == "application/json" || (media == "text/csv" && r.URL.Path == BaseURL+"/imports")
+	switch media {
+	case "application/json":
+		return true
+	case "text/csv":
+		return r.URL.Path == BaseURL+"/imports"
+	case "application/zip":
+		return r.URL.Path == BaseURL+"/restore"
+	}
+	return false
 }

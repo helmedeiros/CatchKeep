@@ -907,6 +907,36 @@ type Protection struct {
 	Protected bool `json:"protected"`
 }
 
+// RestorePreview defines model for RestorePreview.
+type RestorePreview struct {
+	// AppVersion The CatchKeep version that made the backup.
+	AppVersion string           `json:"appVersion"`
+	CreatedAt  time.Time        `json:"createdAt"`
+	Profiles   []RestoreProfile `json:"profiles"`
+
+	// Restored The backup was restored; false for a preview.
+	Restored      bool  `json:"restored"`
+	SchemaVersion int64 `json:"schemaVersion"`
+}
+
+// RestoreProfile defines model for RestoreProfile.
+type RestoreProfile struct {
+	// CurrentPokemon Pokémon the profile here has now, when it replaces one.
+	CurrentPokemon *int   `json:"currentPokemon,omitempty"`
+	DisplayName    string `json:"displayName"`
+
+	// Id Stable profile identifier (ULID).
+	//
+	// Examples: 01JD2Z8Q4M8V7Y6X5W4T3S2R1P
+	Id ProfileId `json:"id"`
+
+	// Pokemon Pokémon in the backup.
+	Pokemon int `json:"pokemon"`
+
+	// Replaces A profile with this id is here now and will be replaced.
+	Replaces bool `json:"replaces"`
+}
+
 // Setup defines model for Setup.
 type Setup struct {
 	// Capacity Pokémon storage slots.
@@ -1137,6 +1167,11 @@ type GetPlanParams struct {
 	Value *int `form:"value,omitempty" json:"value,omitempty"`
 }
 
+// RestoreBackupParams defines parameters for RestoreBackup.
+type RestoreBackupParams struct {
+	Confirm *bool `form:"confirm,omitempty" json:"confirm,omitempty"`
+}
+
 // SetAutostartJSONRequestBody defines body for SetAutostart for application/json ContentType.
 type SetAutostartJSONRequestBody = AutostartInput
 
@@ -1256,6 +1291,9 @@ type ServerInterface interface {
 	// ResetPin Give a profile a new PIN.
 	// (PUT /profiles/{profileId}/pin)
 	ResetPin(w http.ResponseWriter, r *http.Request, profileId ProfileId)
+	// RestoreBackup Check a .catchkeep backup, then restore it.
+	// (POST /restore)
+	RestoreBackup(w http.ResponseWriter, r *http.Request, params RestoreBackupParams)
 	// SignOut Sign out of the current profile.
 	// (DELETE /session)
 	SignOut(w http.ResponseWriter, r *http.Request)
@@ -1777,6 +1815,39 @@ func (siw *ServerInterfaceWrapper) ResetPin(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// RestoreBackup operation middleware
+func (siw *ServerInterfaceWrapper) RestoreBackup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestoreBackupParams
+
+	// ------------- Optional query parameter "confirm" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "confirm", r.URL.Query(), &params.Confirm, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "confirm"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "confirm", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreBackup(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SignOut operation middleware
 func (siw *ServerInterfaceWrapper) SignOut(w http.ResponseWriter, r *http.Request) {
 
@@ -2120,6 +2191,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/autostart", wrapper.GetAutostart)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/autostart", wrapper.SetAutostart)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/backup", wrapper.GetBackup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/restore", wrapper.RestoreBackup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sign-ins", wrapper.GetSignIns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/profiles", wrapper.ListProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/profiles", wrapper.CreateProfile)
@@ -3769,6 +3841,102 @@ func (response ResetPindefaultJSONResponse) VisitResetPinResponse(w http.Respons
 	return err
 }
 
+type RestoreBackupRequestObject struct {
+	Params RestoreBackupParams
+	Body   io.Reader
+}
+
+type RestoreBackupResponseObject interface {
+	VisitRestoreBackupResponse(w http.ResponseWriter) error
+}
+
+type RestoreBackup200JSONResponse RestorePreview
+
+func (response RestoreBackup200JSONResponse) VisitRestoreBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBackup403JSONResponse struct{ ErrorJSONResponse }
+
+func (response RestoreBackup403JSONResponse) VisitRestoreBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBackup409JSONResponse Error
+
+func (response RestoreBackup409JSONResponse) VisitRestoreBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBackup413JSONResponse Error
+
+func (response RestoreBackup413JSONResponse) VisitRestoreBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBackup422JSONResponse Error
+
+func (response RestoreBackup422JSONResponse) VisitRestoreBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBackupdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RestoreBackupdefaultJSONResponse) VisitRestoreBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignOutRequestObject struct {
 }
 
@@ -4786,6 +4954,9 @@ type StrictServerInterface interface {
 	// ResetPin Give a profile a new PIN.
 	// (PUT /profiles/{profileId}/pin)
 	ResetPin(ctx context.Context, request ResetPinRequestObject) (ResetPinResponseObject, error)
+	// RestoreBackup Check a .catchkeep backup, then restore it.
+	// (POST /restore)
+	RestoreBackup(ctx context.Context, request RestoreBackupRequestObject) (RestoreBackupResponseObject, error)
 	// SignOut Sign out of the current profile.
 	// (DELETE /session)
 	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
@@ -5518,6 +5689,34 @@ func (sh *strictHandler) ResetPin(w http.ResponseWriter, r *http.Request, profil
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResetPinResponseObject); ok {
 		if err := validResponse.VisitResetPinResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreBackup operation middleware
+func (sh *strictHandler) RestoreBackup(w http.ResponseWriter, r *http.Request, params RestoreBackupParams) {
+	var request RestoreBackupRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreBackup(ctx, request.(RestoreBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreBackupResponseObject); ok {
+		if err := validResponse.VisitRestoreBackupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
