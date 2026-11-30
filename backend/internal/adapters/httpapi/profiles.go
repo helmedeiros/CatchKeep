@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -237,4 +238,30 @@ func (s *server) GetSignIns(ctx context.Context, _ GetSignInsRequestObject) (Get
 		out.Entries = append(out.Entries, e)
 	}
 	return out, nil
+}
+
+func (s *server) GetBackup(ctx context.Context, req GetBackupRequestObject) (GetBackupResponseObject, error) {
+	var trainer domain.TrainerID
+	if req.Params.Scope != nil && *req.Params.Scope == All {
+		if !isAdmin(ctx) {
+			return GetBackup403JSONResponse(adminOnly()), nil
+		}
+	} else {
+		var err error
+		if trainer, err = s.trainer(ctx); errors.Is(err, errNotSignedIn) {
+			return GetBackup401JSONResponse{unauthenticated()}, nil
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	var out bytes.Buffer
+	name, _, err := s.services.Backups.Export(ctx, &out, trainer)
+	if err != nil {
+		return nil, err
+	}
+	disposition := `attachment; filename="` + name + `"`
+	return GetBackup200ApplicationzipResponse{
+		Body: &out, ContentLength: int64(out.Len()),
+		Headers: GetBackup200ResponseHeaders{ContentDisposition: &disposition},
+	}, nil
 }

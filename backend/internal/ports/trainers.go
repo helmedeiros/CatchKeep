@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/helmedeiros/catchkeep/backend/internal/domain"
@@ -59,6 +60,14 @@ type SignInLog interface {
 	List(ctx context.Context, limit int) ([]domain.SignInEntry, error)
 	// DeleteBefore removes entries older than cutoff and returns how many.
 	DeleteBefore(ctx context.Context, cutoff time.Time) (int, error)
+}
+
+// Backups writes .catchkeep backups.
+type Backups interface {
+	// Export writes a backup of every profile, or of only one when only is
+	// set, to w. It leaves out sessions, the sign-in log and unfinished
+	// imports.
+	Export(ctx context.Context, w io.Writer, only domain.TrainerID, m domain.BackupManifest) (domain.BackupManifest, error)
 }
 
 // Tokens generates unguessable session tokens.

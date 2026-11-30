@@ -433,6 +433,24 @@ func (e VariantGroupRule) Valid() bool {
 	}
 }
 
+// Defines values for GetBackupParamsScope.
+const (
+	All  GetBackupParamsScope = "all"
+	Mine GetBackupParamsScope = "mine"
+)
+
+// Valid indicates whether the value is a known member of the GetBackupParamsScope enum.
+func (e GetBackupParamsScope) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Mine:
+		return true
+	default:
+		return false
+	}
+}
+
 // AbsenceConfirmation Give species and form together, or neither for the whole collection.
 type AbsenceConfirmation struct {
 	Features []ConfirmableFeature `json:"features"`
@@ -1103,6 +1121,14 @@ type VariantGroupRule string
 // ImportId defines model for ImportId.
 type ImportId = string
 
+// GetBackupParams defines parameters for GetBackup.
+type GetBackupParams struct {
+	Scope *GetBackupParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
+// GetBackupParamsScope defines parameters for GetBackup.
+type GetBackupParamsScope string
+
 // GetPlanParams defines parameters for GetPlan.
 type GetPlanParams struct {
 	Kind TargetKind `form:"kind" json:"kind"`
@@ -1164,6 +1190,9 @@ type ServerInterface interface {
 	// SetAutostart Start CatchKeep at login, or stop doing so.
 	// (PUT /autostart)
 	SetAutostart(w http.ResponseWriter, r *http.Request)
+	// GetBackup Download a .catchkeep backup.
+	// (GET /backup)
+	GetBackup(w http.ResponseWriter, r *http.Request, params GetBackupParams)
 	// GetCapacityBands How many copies the default keep rules keep for each storage size.
 	// (GET /capacity-bands)
 	GetCapacityBands(w http.ResponseWriter, r *http.Request)
@@ -1296,6 +1325,39 @@ func (siw *ServerInterfaceWrapper) SetAutostart(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetAutostart(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBackup operation middleware
+func (siw *ServerInterfaceWrapper) GetBackup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBackupParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBackup(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2057,6 +2119,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/host", wrapper.GetHost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/autostart", wrapper.GetAutostart)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/autostart", wrapper.SetAutostart)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/backup", wrapper.GetBackup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sign-ins", wrapper.GetSignIns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/profiles", wrapper.ListProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/profiles", wrapper.CreateProfile)
@@ -2203,6 +2266,87 @@ type SetAutostartdefaultJSONResponse struct {
 }
 
 func (response SetAutostartdefaultJSONResponse) VisitSetAutostartResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupRequestObject struct {
+	Params GetBackupParams
+}
+
+type GetBackupResponseObject interface {
+	VisitGetBackupResponse(w http.ResponseWriter) error
+}
+
+type GetBackup200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetBackup200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       GetBackup200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBackup200ApplicationzipResponse) VisitGetBackupResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBackup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBackup401JSONResponse) VisitGetBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackup403JSONResponse Error
+
+func (response GetBackup403JSONResponse) VisitGetBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetBackupdefaultJSONResponse) VisitGetBackupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4576,6 +4720,9 @@ type StrictServerInterface interface {
 	// SetAutostart Start CatchKeep at login, or stop doing so.
 	// (PUT /autostart)
 	SetAutostart(ctx context.Context, request SetAutostartRequestObject) (SetAutostartResponseObject, error)
+	// GetBackup Download a .catchkeep backup.
+	// (GET /backup)
+	GetBackup(ctx context.Context, request GetBackupRequestObject) (GetBackupResponseObject, error)
 	// GetCapacityBands How many copies the default keep rules keep for each storage size.
 	// (GET /capacity-bands)
 	GetCapacityBands(ctx context.Context, request GetCapacityBandsRequestObject) (GetCapacityBandsResponseObject, error)
@@ -4767,6 +4914,32 @@ func (sh *strictHandler) SetAutostart(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetAutostartResponseObject); ok {
 		if err := validResponse.VisitSetAutostartResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBackup operation middleware
+func (sh *strictHandler) GetBackup(w http.ResponseWriter, r *http.Request, params GetBackupParams) {
+	var request GetBackupRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBackup(ctx, request.(GetBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBackupResponseObject); ok {
+		if err := validResponse.VisitGetBackupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

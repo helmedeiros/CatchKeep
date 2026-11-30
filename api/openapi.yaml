@@ -97,6 +97,42 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Error"
+  /backup:
+    get:
+      tags: [profiles]
+      operationId: getBackup
+      summary: Download a .catchkeep backup.
+      description: >-
+        A zip of manifest.json and a copy of the database without sessions,
+        the sign-in log or unfinished imports. With scope=mine, the
+        signed-in trainer's own data; with scope=all, every profile, which
+        only the computer running CatchKeep may ask for. It holds personal
+        data and PIN hashes, so keep it private.
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [mine, all]
+            default: mine
+      responses:
+        "200":
+          description: The backup file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /sign-ins:
     get:
       tags: [profiles]

@@ -23,6 +23,7 @@ type Services struct {
 	Teams      *app.Teams
 	Autostart  *app.Autostart
 	Transfers  *app.Transfers
+	Backups    *app.Backups
 
 	// HostNames are this computer's names on the network (addresses and
 	// host names, without ports). Requests addressed to any other name are
