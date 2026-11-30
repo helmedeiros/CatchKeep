@@ -33,6 +33,8 @@ CatchKeep takes both off your plate. It reads your Poke Genie export, keeps the 
 - **Make room.** Tell CatchKeep how many Pokémon the game shows you have and the share of storage you want to stay under (80% to start). It shows how full you are and suggests exactly what to transfer to get under your limit, free more slots before an event like Community Day, or free a share of storage: weakest first, always keeping your rules, and saying how many better copies stay.
 - **A transfer checklist.** Copy a search for the game that finds exactly the suggested Pokémon, tick them off as you transfer, and mark them as transferred in one go. Made a mistake? Undo puts them back. Recent transfers stay listed, and any Pokémon can also be marked transferred on its own.
 - **Spot what you already transferred.** When a new export no longer has some of your Pokémon, CatchKeep lists them so you can mark them as transferred, or keep them if the export was only partial.
+- **Backups.** Download a backup of your own data from More. On the computer running CatchKeep, download every profile at once, or restore a backup: a preview shows each profile it brings and what it replaces before anything changes. A backup from an older version of CatchKeep still restores.
+- **Automatic copies.** Once a day, the computer running CatchKeep saves a backup of every profile in a `backups` folder beside its data, keeping the last 14, and saves one more just before any restore.
 
 ## Run it on your network
 
@@ -57,11 +59,11 @@ Keep the computer on and awake while others use it. On a Mac, tick **Start Catch
 - **Wrong PINs are limited.** After 5 wrong PINs a profile waits a minute, longer each time. A device that keeps guessing across profiles is paused for 15 minutes.
 - **Sign-ins last 30 days** without use, then you enter your PIN again. Unfinished imports are cleared after a week.
 - **Your data stays on that computer**, in a file only your account on it can read. Nothing is sent anywhere else.
+- **Backups are private.** A backup holds your trainers' data and a scrambled copy of each PIN, so keep it somewhere private. It leaves out sign-ins and the sign-in log, which stay on the computer running CatchKeep for 90 days.
 
 ## Coming next
 
-- **Backups.** Save everything to a file and restore it, plus automatic daily copies on the computer running CatchKeep.
-- **History and insights.** Every addition and transfer is recorded, so you can see how fast storage fills, how much an event brings in, and which species you always end up transferring.
+- **History and insights.** Every import, transfer and change is already recorded. Next comes a screen to see how fast storage fills, how much an event brings in, and which species you always end up transferring.
 - **Teams built for you, later.** Today you create teams yourself. The plan is for CatchKeep to also suggest teams on its own (raid teams for each type, GO Battle League teams, Max Battles) from your best Pokémon and their moves, and to keep those safe from transfer.
 
 ## Status
