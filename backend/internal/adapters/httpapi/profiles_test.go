@@ -48,7 +48,7 @@ func newAPI(t *testing.T) *apiClient {
 		HostNames:  func() []string { return []string{hostAddress} },
 		Autostart:  app.NewAutostart(&apptest.Autostart{}),
 		Transfers:  app.NewTransfers(collection, collection, collection, &apptest.StorageRecorder{}, ulidLike{}, clock),
-		Backups:    app.NewBackups(&apptest.Backups{}, "test", clock),
+		Backups:    app.NewBackups(&apptest.Backups{}, &apptest.BackupFolder{}, "test", clock),
 	})}
 }
 

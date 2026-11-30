@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/helmedeiros/catchkeep/backend/internal/adapters/backupdir"
 	"github.com/helmedeiros/catchkeep/backend/internal/adapters/csvimport"
 	"github.com/helmedeiros/catchkeep/backend/internal/adapters/httpapi"
 	"github.com/helmedeiros/catchkeep/backend/internal/adapters/ids"
@@ -116,7 +117,7 @@ func serve(ctx context.Context, cfg serveConfig, ready func(addr string)) error 
 	var tidy sync.WaitGroup
 	tidy.Go(func() {
 		fillInHistory(tidyCtx, app.NewBackfill(sqlite.NewCollection(store), ids.NewULID()))
-		keepTidy(tidyCtx, app.NewHousekeeping(sqlite.NewCollection(store), sqlite.NewSessions(store), sqlite.NewSignInLog(store), ids.SystemClock{}))
+		keepTidy(tidyCtx, app.NewHousekeeping(sqlite.NewCollection(store), sqlite.NewSessions(store), sqlite.NewSignInLog(store), ids.SystemClock{}), newBackups(cfg, store))
 	})
 	defer func() { stopTidy(); tidy.Wait() }()
 
@@ -157,11 +158,17 @@ func fillInHistory(ctx context.Context, b *app.Backfill) {
 // sweepEvery is how often old imports and idle sessions are cleared out.
 const sweepEvery = 24 * time.Hour
 
-// keepTidy sweeps at start-up and then daily until ctx is canceled.
-func keepTidy(ctx context.Context, h *app.Housekeeping) {
+// keepTidy sweeps and saves the daily backup at start-up and then daily
+// until ctx is canceled.
+func keepTidy(ctx context.Context, h *app.Housekeeping, b *app.Backups) {
 	ticker := time.NewTicker(sweepEvery)
 	defer ticker.Stop()
 	for {
+		if saved, err := b.Daily(ctx); err != nil {
+			slog.ErrorContext(ctx, "daily backup failed", "error", err)
+		} else if saved {
+			slog.InfoContext(ctx, "saved the daily backup")
+		}
 		swept, err := h.Sweep(ctx)
 		if err != nil {
 			slog.ErrorContext(ctx, "clean-up failed", "error", err)
@@ -214,7 +221,7 @@ func newRootHandler(cfg serveConfig, store *sqlite.Store, listen net.Addr) http.
 		HostNames:  func() []string { return netaddr.HostNames(listen, net.InterfaceAddrs, hostname()) },
 		Autostart:  app.NewAutostart(loginItem(cfg)),
 		Transfers:  app.NewTransfers(transfers, collection, collection, storage, ulids, clock),
-		Backups:    app.NewBackups(sqlite.NewBackups(store), buildinfo.Version(), clock),
+		Backups:    newBackups(cfg, store),
 	})
 	if cfg.webDir == "" {
 		return api
@@ -262,6 +269,17 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// newBackups makes backups of store, keeping automatic ones beside it.
+func newBackups(cfg serveConfig, store *sqlite.Store) *app.Backups {
+	return app.NewBackups(sqlite.NewBackups(store), backupdir.New(backupDir(cfg.dbPath)), buildinfo.Version(), ids.SystemClock{})
+}
+
+// backupDir is where automatic backups go: a backups folder beside the
+// database.
+func backupDir(dbPath string) string {
+	return filepath.Join(filepath.Dir(dbPath), "backups")
 }
 
 // defaultDBPath is <user config dir>/CatchKeep/catchkeep.db, falling back to

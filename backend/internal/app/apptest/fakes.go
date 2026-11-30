@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -204,6 +205,44 @@ func (b *Backups) Restore(ctx context.Context, backup []byte) (domain.RestorePre
 		b.mu.Unlock()
 	}
 	return p, err
+}
+
+// BackupFolder is an in-memory ports.BackupFolder.
+type BackupFolder struct {
+	mu    sync.Mutex
+	files map[string]string
+}
+
+// Save implements ports.BackupFolder.
+func (f *BackupFolder) Save(name string, write func(io.Writer) error) error {
+	var b strings.Builder
+	if err := write(&b); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.files == nil {
+		f.files = map[string]string{}
+	}
+	f.files[name] = b.String()
+	return nil
+}
+
+// List implements ports.BackupFolder.
+func (f *BackupFolder) List() ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	names := slices.Collect(maps.Keys(f.files))
+	slices.Sort(names)
+	return names, nil
+}
+
+// Delete implements ports.BackupFolder.
+func (f *BackupFolder) Delete(name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.files, name)
+	return nil
 }
 
 // SessionStore is an in-memory ports.Sessions.

@@ -78,6 +78,15 @@ type Backups interface {
 	Restore(ctx context.Context, backup []byte) (domain.RestorePreview, error)
 }
 
+// BackupFolder keeps backup files on the computer running CatchKeep.
+type BackupFolder interface {
+	// Save stores what write writes under name, only once it is complete.
+	Save(name string, write func(io.Writer) error) error
+	// List returns the backup names, oldest first.
+	List() ([]string, error)
+	Delete(name string) error
+}
+
 // Tokens generates unguessable session tokens.
 type Tokens interface {
 	NewToken() string

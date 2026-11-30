@@ -753,9 +753,9 @@ A field may only be set to a definite value (including `false`) from a view whos
 
 ## 13. Backup, restore and migrations
 
-- **Format [Proposed]:** a `.catchkeep` zip containing `manifest.json` (`schemaVersion`, `appVersion`, `createdAt`, `profiles[]`, sha256 per file) and one JSON file per entity type. Scope: one profile or all (all only from admin console).
+- **Format (decided):** a `.catchkeep` zip containing `manifest.json` (`format`, `schemaVersion`, `appVersion`, `createdAt`, `profiles[]`, sha256 per file) and `catchkeep.db`, a copy of the database rewritten without sessions, the sign-in log or unfinished imports, so restoring runs the same migrations as start-up. Scope: the signed-in trainer's own profile, or all (all only from the computer running CatchKeep).
 - **Contents:** never sessions. Trainers, records, observations, import batches (metadata, not raw files), duplicate reviews, rules, saved searches, favorite species, teams, transfer events, the history log. V2 adds screenshot metadata (images optional). V3 adds upgrade plans and the active dataset version reference.
-- **Restore:** validate manifest and checksums → refuse newer `schemaVersion` → run in-memory migrations from backup version to current → preview what will be replaced → single transaction replace for the target profile(s) → bump revision → replan. Failure leaves the database untouched.
+- **Restore:** only from the computer running CatchKeep. Validate manifest and checksums → refuse a newer `format` or `schemaVersion` → migrate a private temporary copy from the backup's version to current → preview what will be replaced → save a backup of every profile → single transaction replace for the profiles in the backup, signing them out → bump revision → replan. Other profiles, sessions and the sign-in log stay. A backup profile whose name another profile uses stops the restore. Failure leaves the database untouched.
 - **Migrations:** forward-only, numbered SQL files, each with a test. Automatic pre-migration database snapshot on app upgrade.
 - **History log (decided):** append-only, kept until the trainer clears it. It records changes only: Pokémon added, removed or changed by an import (one entry per import with what changed), transfers and undos, protection on or off, team changes, rule and storage setup changes, and a storage snapshot (slots, the in-game count the trainer typed) at each import and transfer confirmation. Viewing and plan previews are not recorded. Local only; included in backups.
 - **Sign-in log (decided):** sign-ins, wrong PINs, pauses, profile creation and PIN resets, with time, profile and device address (never the PIN); kept 90 days, shown only on the computer running CatchKeep, not backed up.
@@ -780,7 +780,7 @@ Benchmark before fixing thresholds (handoff requirement). Benchmark suite: synth
 ### 14.2 Reliability
 
 - SQLite `PRAGMA integrity_check` on startup; WAL; `synchronous=NORMAL` **[Proposed]**.
-- Automatic local rolling backups (daily, keep 14) in addition to manual export **[Proposed]**.
+- Automatic local rolling backups (daily, keep 14, plus one before each restore, keep 5) in a `backups` folder beside the database, owner-only, in addition to manual export.
 
 ### 14.3 Usability and accessibility
 

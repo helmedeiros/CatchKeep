@@ -72,7 +72,7 @@ func newSQLiteAPI(t *testing.T) *apiClient {
 		HostNames:  func() []string { return []string{hostAddress} },
 		Autostart:  app.NewAutostart(&apptest.Autostart{}),
 		Transfers:  app.NewTransfers(transfers, collection, collection, storage, ids.NewULID(), clock),
-		Backups:    app.NewBackups(sqlite.NewBackups(store), "test", clock),
+		Backups:    app.NewBackups(sqlite.NewBackups(store), &apptest.BackupFolder{}, "test", clock),
 	})}
 }
 
