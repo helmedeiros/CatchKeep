@@ -10,6 +10,7 @@ import { type Pokemon, useCollection } from "../collection/useCollection";
 import { HostStatus } from "../host/HostStatus";
 import { OtherDevices } from "../host/OtherDevices";
 import { StartAtLogin } from "../host/StartAtLogin";
+import { DownloadAllBackup, DownloadMyBackup } from "../backup/DownloadBackup";
 import { SignInLog } from "../host/SignInLog";
 import { KeepCard } from "../keep/KeepCard";
 import { MakeRoom } from "../plan/MakeRoom";
@@ -176,11 +177,15 @@ function More({
     <Place title="More">
       {hasPokemon && <ImportCard hasPokemon />}
       {hasPokemon && <RecentTransfers />}
+      <div className={card}>
+        <DownloadMyBackup />
+      </div>
       <section aria-label="This computer" className={card}>
         <HostStatus />
         <OtherDevices />
         <StartAtLogin />
         <SignInLog />
+        <DownloadAllBackup />
       </section>
       <button
         type="button"
