@@ -72,6 +72,7 @@ func newSQLiteAPI(t *testing.T) *apiClient {
 		HostNames:  func() []string { return []string{hostAddress} },
 		Autostart:  app.NewAutostart(&apptest.Autostart{}),
 		Transfers:  app.NewTransfers(transfers, collection, collection, storage, ids.NewULID(), clock),
+		Backups:    app.NewBackups(sqlite.NewBackups(store), "test", clock),
 	})}
 }
 
@@ -122,6 +123,7 @@ func checkIsolation(t *testing.T, api *apiClient) {
 		{"PUT /setup", http.MethodPut, "/setup", `{"capacity":50,"goals":["trading"],"inGameCount":40}`, http.StatusOK},
 		{"PUT /species-rules", http.MethodPut, "/species-rules", `{"rules":[]}`, http.StatusOK},
 		{"PUT /category-rules", http.MethodPut, "/category-rules", `{"rules":[]}`, http.StatusOK},
+		{"GET /backup", http.MethodGet, "/backup?scope=mine", "", http.StatusOK},
 	}
 	for _, r := range trainerReads {
 		route, _, _ := strings.Cut(r, "?")

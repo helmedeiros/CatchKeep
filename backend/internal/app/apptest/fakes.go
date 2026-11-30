@@ -5,6 +5,7 @@ package apptest
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -162,6 +163,23 @@ func (l *SignInLog) Kinds() []domain.SignInKind {
 		out = append(out, e.Kind)
 	}
 	return out
+}
+
+// Backups is a ports.Backups that writes the manifest's version and notes
+// whose data was asked for.
+type Backups struct {
+	mu   sync.Mutex
+	Only []domain.TrainerID
+}
+
+// Export implements ports.Backups.
+func (b *Backups) Export(_ context.Context, w io.Writer, only domain.TrainerID, m domain.BackupManifest) (domain.BackupManifest, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.Only = append(b.Only, only)
+	m.Format = domain.BackupFormat
+	_, err := io.WriteString(w, "backup of "+m.AppVersion)
+	return m, err
 }
 
 // SessionStore is an in-memory ports.Sessions.

@@ -48,6 +48,7 @@ func newAPI(t *testing.T) *apiClient {
 		HostNames:  func() []string { return []string{hostAddress} },
 		Autostart:  app.NewAutostart(&apptest.Autostart{}),
 		Transfers:  app.NewTransfers(collection, collection, collection, &apptest.StorageRecorder{}, ulidLike{}, clock),
+		Backups:    app.NewBackups(&apptest.Backups{}, "test", clock),
 	})}
 }
 
@@ -308,4 +309,25 @@ func TestSignIns_OnlyTheHostSeesTheLog(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "2468") || strings.Contains(rec.Body.String(), "0000") {
 		t.Fatalf("the log shows a PIN: %s", rec.Body)
 	}
+}
+
+func TestBackup_ATrainerDownloadsTheirOwnAndOnlyTheHostDownloadsAll(t *testing.T) {
+	api := newAPI(t)
+	wantStatus(t, api.do(http.MethodGet, "/api/v1/backup", ""), http.StatusUnauthorized)
+
+	ash := api.signedInToo("Ash")
+	mine := ash.do(http.MethodGet, "/api/v1/backup", "")
+	wantStatus(t, mine, http.StatusOK)
+	if got := mine.Header().Get("Content-Disposition"); got != `attachment; filename="catchkeep-mine-2026-11-15.catchkeep"` {
+		t.Fatalf("Content-Disposition = %q", got)
+	}
+	if mine.Header().Get("Content-Type") != "application/zip" || mine.Body.Len() == 0 {
+		t.Fatalf("backup = %q %q", mine.Header().Get("Content-Type"), mine.Body)
+	}
+
+	ash.onOtherDevice()
+	wantStatus(t, ash.do(http.MethodGet, "/api/v1/backup?scope=all", ""), http.StatusForbidden)
+	wantStatus(t, ash.do(http.MethodGet, "/api/v1/backup", ""), http.StatusOK)
+	host := &apiClient{t: t, handler: api.handler}
+	wantStatus(t, host.do(http.MethodGet, "/api/v1/backup?scope=all", ""), http.StatusOK)
 }
