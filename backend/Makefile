@@ -2,6 +2,10 @@
 
 GO ?= go
 
+# VERSION is stamped into the binary: the release tag, or the commit with
+# -dirty for uncommitted changes, or dev outside git.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+
 check: generate-check fmt-check vet lint test
 
 generate:
@@ -31,4 +35,4 @@ vuln:
 	$(GO) tool govulncheck ./...
 
 build:
-	$(GO) build -trimpath -o bin/catchkeep ./cmd/catchkeep
+	$(GO) build -trimpath -ldflags "-X github.com/helmedeiros/catchkeep/backend/internal/buildinfo.version=$(VERSION)" -o bin/catchkeep ./cmd/catchkeep
