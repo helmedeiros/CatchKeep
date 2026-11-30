@@ -27,6 +27,8 @@ const (
 	codeHostNotAllowed   = "HOST_NOT_ALLOWED"
 	codeCrossSite        = "CROSS_SITE"
 	codeNoAutostart      = "AUTOSTART_UNSUPPORTED"
+	codeBackupInvalid    = "BACKUP_INVALID"
+	codeBackupTooNew     = "BACKUP_TOO_NEW"
 
 	codeAlreadyTransferred = "ALREADY_TRANSFERRED"
 	codeStaleRevision      = "STALE_REVISION"

@@ -36,3 +36,14 @@ func (b *Backups) Export(ctx context.Context, w io.Writer, trainer domain.Traine
 	}
 	return fmt.Sprintf("catchkeep-%s-%s.catchkeep", scope, now.Format("2006-01-02")), m, nil
 }
+
+// Preview checks a backup and says what restoring it would do.
+func (b *Backups) Preview(ctx context.Context, backup []byte) (domain.RestorePreview, error) {
+	return b.backups.Preview(ctx, backup)
+}
+
+// Restore replaces the profiles in the backup with their backed-up data.
+// Only the host admin may call it.
+func (b *Backups) Restore(ctx context.Context, backup []byte) (domain.RestorePreview, error) {
+	return b.backups.Restore(ctx, backup)
+}

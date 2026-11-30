@@ -21,3 +21,6 @@ func MigrateTo(ctx context.Context, db *sql.DB, version int64) error {
 	_, err = provider.UpTo(ctx, version)
 	return err
 }
+
+// RestoreTables and LeftOutTables say how a restore treats each table.
+var RestoreTables, LeftOutTables = restoreTables, leftOutTables

@@ -56,6 +56,7 @@ func TestGuard_RefusesCrossSiteChanges(t *testing.T) {
 		"form-style body":        func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") },
 		"no content type":        func(r *http.Request) { r.Header.Del("Content-Type") },
 		"CSV outside imports":    func(r *http.Request) { r.Header.Set("Content-Type", "text/csv") },
+		"zip outside restores":   func(r *http.Request) { r.Header.Set("Content-Type", "application/zip") },
 		"another site":           func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
 		"a sibling site":         func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") },
 		"foreign origin":         func(r *http.Request) { r.Header.Set("Origin", "http://attacker.example") },

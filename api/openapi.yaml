@@ -133,6 +133,55 @@ paths:
           $ref: "#/components/responses/Error"
         default:
           $ref: "#/components/responses/Error"
+  /restore:
+    post:
+      tags: [profiles]
+      operationId: restoreBackup
+      summary: Check a .catchkeep backup, then restore it.
+      description: >-
+        Without confirm, nothing changes: the reply previews what restoring
+        would do. With confirm=true, the profiles in the backup replace the
+        same profiles here in one step and are signed out; other profiles
+        stay. A backup from an older CatchKeep is upgraded first. Only the
+        computer running CatchKeep may restore.
+      parameters:
+        - name: confirm
+          in: query
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: What restoring does, and whether it was done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestorePreview"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          description: A profile in the backup has a name another profile here uses (DISPLAY_NAME_TAKEN).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          description: Not a CatchKeep backup, a damaged one (BACKUP_INVALID), or one from a newer CatchKeep (BACKUP_TOO_NEW).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /sign-ins:
     get:
       tags: [profiles]
@@ -1061,6 +1110,45 @@ components:
       properties:
         enabled:
           type: boolean
+    RestorePreview:
+      type: object
+      additionalProperties: false
+      required: [restored, appVersion, createdAt, schemaVersion, profiles]
+      properties:
+        restored:
+          type: boolean
+          description: The backup was restored; false for a preview.
+        appVersion:
+          type: string
+          description: The CatchKeep version that made the backup.
+        createdAt:
+          type: string
+          format: date-time
+        schemaVersion:
+          type: integer
+          format: int64
+        profiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RestoreProfile"
+    RestoreProfile:
+      type: object
+      additionalProperties: false
+      required: [id, displayName, pokemon, replaces]
+      properties:
+        id:
+          $ref: "#/components/schemas/ProfileId"
+        displayName:
+          type: string
+        pokemon:
+          type: integer
+          description: Pokémon in the backup.
+        replaces:
+          type: boolean
+          description: A profile with this id is here now and will be replaced.
+        currentPokemon:
+          type: integer
+          description: Pokémon the profile here has now, when it replaces one.
     SignInLog:
       type: object
       additionalProperties: false

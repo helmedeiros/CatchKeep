@@ -331,3 +331,35 @@ func TestBackup_ATrainerDownloadsTheirOwnAndOnlyTheHostDownloadsAll(t *testing.T
 	host := &apiClient{t: t, handler: api.handler}
 	wantStatus(t, host.do(http.MethodGet, "/api/v1/backup?scope=all", ""), http.StatusOK)
 }
+
+func TestRestore_OnlyTheHostRestoresAfterAPreview(t *testing.T) {
+	device := signedIn(t)
+	host := &apiClient{t: t, handler: device.handler}
+	device.onOtherDevice()
+	wantStatus(t, device.doWithType(http.MethodPost, "/api/v1/restore", "backup of v1", "application/zip"), http.StatusForbidden)
+
+	junk := host.doWithType(http.MethodPost, "/api/v1/restore", "hello", "application/zip")
+	wantStatus(t, junk, http.StatusUnprocessableEntity)
+	if code := errorCode(t, junk); code != "BACKUP_INVALID" {
+		t.Fatalf("code = %q", code)
+	}
+
+	type result struct {
+		Restored   bool
+		AppVersion string
+		Profiles   []struct {
+			DisplayName string
+			Pokemon     int
+		}
+	}
+	preview := host.doWithType(http.MethodPost, "/api/v1/restore", "backup of v1", "application/zip")
+	wantStatus(t, preview, http.StatusOK)
+	if got := decode[result](t, preview.Body.Bytes()); got.Restored || got.AppVersion != "v1" || len(got.Profiles) != 1 || got.Profiles[0].Pokemon != 3 {
+		t.Fatalf("preview = %+v", got)
+	}
+	done := host.doWithType(http.MethodPost, "/api/v1/restore?confirm=true", "backup of v1", "application/zip")
+	wantStatus(t, done, http.StatusOK)
+	if got := decode[result](t, done.Body.Bytes()); !got.Restored {
+		t.Fatalf("restore = %+v", got)
+	}
+}
