@@ -491,6 +491,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in trainer's history shows.
+         * @description Pokémon in and out each week for the last 12 weeks, the average net change over the last 4, weeks left before the storage limit at that pace, the imports that brought in the most and the species transferred most. The first import is where CatchKeep started, so it is not counted as coming in.
+         */
+        get: operations["getInsights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plan": {
         parameters: {
             query?: never;
@@ -932,6 +952,34 @@ export interface components {
             teamDeleted?: boolean;
             setup?: components["schemas"]["Setup"];
             storage?: components["schemas"]["StorageSnapshot"];
+        };
+        Insights: {
+            /** @description Oldest first, each starting on a Monday. */
+            weeks: components["schemas"]["WeekFlow"][];
+            /** @description Average Pokémon gained (or lost, below 0) per week lately. */
+            netPerWeek: number;
+            /** @description Storage is growing toward the limit, or already over it. */
+            filling: boolean;
+            /** @description When filling, weeks left before the limit; 0 when over it. */
+            weeksToLimit?: number;
+            spikes: components["schemas"]["Spike"][];
+            mostTransferred: components["schemas"]["SpeciesCount"][];
+        };
+        /** @description An import and how many Pokémon it brought in. */
+        Spike: {
+            /** Format: date-time */
+            at: string;
+            added: number;
+        };
+        SpeciesCount: {
+            species: string;
+            count: number;
+        };
+        WeekFlow: {
+            /** Format: date */
+            start: string;
+            in: number;
+            out: number;
         };
         /** @description How full storage was right after an import, transfer or undo. */
         StorageSnapshot: {
@@ -1899,6 +1947,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Timeline"];
+                };
+            };
+            401: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The insights. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
                 };
             };
             401: components["responses"]["Error"];

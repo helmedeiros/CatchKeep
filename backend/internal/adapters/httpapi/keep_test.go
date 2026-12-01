@@ -307,3 +307,27 @@ func TestTimeline_ShowsTheTrainersHistoryNewestFirst(t *testing.T) {
 	api.cookie = nil
 	wantStatus(t, api.do(http.MethodGet, "/api/v1/timeline", ""), http.StatusUnauthorized)
 }
+
+func TestInsights_SumUpTheTrainersWeeks(t *testing.T) {
+	api := signedIn(t)
+	for range 2 {
+		staged := decode[preview](t, api.doWithType(http.MethodPost, "/api/v1/imports", fixture(t), "text/csv").Body.Bytes())
+		wantStatus(t, api.do(http.MethodPost, "/api/v1/imports/"+staged.ID+"/commit", ""), http.StatusOK)
+	}
+
+	rec := api.do(http.MethodGet, "/api/v1/insights", "")
+	wantStatus(t, rec, http.StatusOK)
+
+	got := decode[struct {
+		Weeks        []struct{ Start string }
+		Filling      bool
+		WeeksToLimit *int
+		Spikes       []struct{ Added int }
+	}](t, rec.Body.Bytes())
+	if len(got.Weeks) != 12 || got.Weeks[11].Start != "2026-11-09" || got.Filling || got.WeeksToLimit != nil {
+		t.Fatalf("insights = %+v", got)
+	}
+
+	api.cookie = nil
+	wantStatus(t, api.do(http.MethodGet, "/api/v1/insights", ""), http.StatusUnauthorized)
+}

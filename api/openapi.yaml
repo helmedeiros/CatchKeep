@@ -791,6 +791,30 @@ paths:
           $ref: "#/components/responses/Error"
         default:
           $ref: "#/components/responses/Error"
+  /insights:
+    get:
+      tags: [collection]
+      operationId: getInsights
+      summary: What the signed-in trainer's history shows.
+      description: >-
+        Pokémon in and out each week for the last 12 weeks, the average net
+        change over the last 4, weeks left before the storage limit at that
+        pace, the imports that brought in the most and the species
+        transferred most. The first import is where CatchKeep started, so it
+        is not counted as coming in.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The insights.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Insights"
+        "401":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /plan:
     get:
       tags: [keep]
@@ -1824,6 +1848,65 @@ components:
           $ref: "#/components/schemas/Setup"
         storage:
           $ref: "#/components/schemas/StorageSnapshot"
+    Insights:
+      type: object
+      additionalProperties: false
+      required: [weeks, netPerWeek, filling, spikes, mostTransferred]
+      properties:
+        weeks:
+          type: array
+          description: Oldest first, each starting on a Monday.
+          items:
+            $ref: "#/components/schemas/WeekFlow"
+        netPerWeek:
+          type: number
+          description: Average Pokémon gained (or lost, below 0) per week lately.
+        filling:
+          type: boolean
+          description: Storage is growing toward the limit, or already over it.
+        weeksToLimit:
+          type: integer
+          description: When filling, weeks left before the limit; 0 when over it.
+        spikes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Spike"
+        mostTransferred:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpeciesCount"
+    Spike:
+      type: object
+      additionalProperties: false
+      required: [at, added]
+      description: An import and how many Pokémon it brought in.
+      properties:
+        at:
+          type: string
+          format: date-time
+        added:
+          type: integer
+    SpeciesCount:
+      type: object
+      additionalProperties: false
+      required: [species, count]
+      properties:
+        species:
+          type: string
+        count:
+          type: integer
+    WeekFlow:
+      type: object
+      additionalProperties: false
+      required: [start, in, out]
+      properties:
+        start:
+          type: string
+          format: date
+        in:
+          type: integer
+        out:
+          type: integer
     StorageSnapshot:
       type: object
       additionalProperties: false

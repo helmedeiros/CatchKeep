@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/helmedeiros/catchkeep/backend/internal/app"
 	"github.com/helmedeiros/catchkeep/backend/internal/domain"
 )
@@ -163,4 +165,36 @@ func toHistoryEntry(e domain.HistoryEntry) HistoryEntry {
 		out.Storage = &snapshot
 	}
 	return out
+}
+
+func (s *server) GetInsights(ctx context.Context, _ GetInsightsRequestObject) (GetInsightsResponseObject, error) {
+	trainer, err := s.trainer(ctx)
+	if errors.Is(err, errNotSignedIn) {
+		return GetInsights401JSONResponse{unauthenticated()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	in, err := s.services.History.Insights(ctx, trainer)
+	if err != nil {
+		return nil, err
+	}
+	out := GetInsights200JSONResponse{
+		NetPerWeek: float32(in.NetPerWeek), Filling: in.Filling,
+		Weeks:  make([]WeekFlow, 0, len(in.Weeks)),
+		Spikes: make([]Spike, 0, len(in.Spikes)), MostTransferred: make([]SpeciesCount, 0, len(in.MostTransferred)),
+	}
+	if in.Filling {
+		out.WeeksToLimit = &in.WeeksToLimit
+	}
+	for _, w := range in.Weeks {
+		out.Weeks = append(out.Weeks, WeekFlow{Start: openapi_types.Date{Time: w.Start}, In: w.In, Out: w.Out})
+	}
+	for _, sp := range in.Spikes {
+		out.Spikes = append(out.Spikes, Spike{At: sp.At, Added: sp.Added})
+	}
+	for _, c := range in.MostTransferred {
+		out.MostTransferred = append(out.MostTransferred, SpeciesCount{Species: c.Species, Count: c.Count})
+	}
+	return out, nil
 }
