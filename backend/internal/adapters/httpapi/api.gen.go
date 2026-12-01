@@ -754,6 +754,23 @@ type ImportPreviewSource string
 // ImportPreviewStatus defines model for ImportPreview.Status.
 type ImportPreviewStatus string
 
+// Insights defines model for Insights.
+type Insights struct {
+	// Filling Storage is growing toward the limit, or already over it.
+	Filling         bool           `json:"filling"`
+	MostTransferred []SpeciesCount `json:"mostTransferred"`
+
+	// NetPerWeek Average Pokémon gained (or lost, below 0) per week lately.
+	NetPerWeek float32 `json:"netPerWeek"`
+	Spikes     []Spike `json:"spikes"`
+
+	// Weeks Oldest first, each starting on a Monday.
+	Weeks []WeekFlow `json:"weeks"`
+
+	// WeeksToLimit When filling, weeks left before the limit; 0 when over it.
+	WeeksToLimit *int `json:"weeksToLimit,omitempty"`
+}
+
 // InvalidRow defines model for InvalidRow.
 type InvalidRow struct {
 	Message string `json:"message"`
@@ -1067,6 +1084,12 @@ type SignInLog struct {
 // SpeciesCategory defines model for SpeciesCategory.
 type SpeciesCategory string
 
+// SpeciesCount defines model for SpeciesCount.
+type SpeciesCount struct {
+	Count   int    `json:"count"`
+	Species string `json:"species"`
+}
+
 // SpeciesRule defines model for SpeciesRule.
 type SpeciesRule struct {
 	// Favorite A favorite species keeps every copy.
@@ -1098,6 +1121,12 @@ type SpeciesSearch struct {
 	// Examples: 16&cp90,cp120
 	Query   string `json:"query"`
 	Species string `json:"species"`
+}
+
+// Spike An import and how many Pokémon it brought in.
+type Spike struct {
+	Added int       `json:"added"`
+	At    time.Time `json:"at"`
 }
 
 // StorageSnapshot How full storage was right after an import, transfer or undo.
@@ -1239,6 +1268,13 @@ type VariantGroup struct {
 // VariantGroupRule The rule that decided this group's minimum.
 type VariantGroupRule string
 
+// WeekFlow defines model for WeekFlow.
+type WeekFlow struct {
+	In    int                `json:"in"`
+	Out   int                `json:"out"`
+	Start openapi_types.Date `json:"start"`
+}
+
 // ImportId defines model for ImportId.
 type ImportId = string
 
@@ -1369,6 +1405,9 @@ type ServerInterface interface {
 	// MapImportColumns Say which field each column of an unrecognized file holds.
 	// (PUT /imports/{importId}/mapping)
 	MapImportColumns(w http.ResponseWriter, r *http.Request, importId ImportId)
+	// GetInsights What the signed-in trainer's history shows.
+	// (GET /insights)
+	GetInsights(w http.ResponseWriter, r *http.Request)
 	// GetKeepSummary What the keep rules do with the collection.
 	// (GET /keep-summary)
 	GetKeepSummary(w http.ResponseWriter, r *http.Request)
@@ -1777,6 +1816,20 @@ func (siw *ServerInterfaceWrapper) MapImportColumns(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MapImportColumns(w, r, importId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetInsights operation middleware
+func (siw *ServerInterfaceWrapper) GetInsights(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInsights(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2347,6 +2400,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/transfers/{eventId}/undo", wrapper.UndoTransfer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/history", wrapper.GetHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/timeline", wrapper.GetTimeline)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/insights", wrapper.GetInsights)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/plan", wrapper.GetPlan)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/species-rules", wrapper.GetSpeciesRules)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/species-rules", wrapper.SaveSpeciesRules)
@@ -3569,6 +3623,58 @@ type MapImportColumnsdefaultJSONResponse struct {
 }
 
 func (response MapImportColumnsdefaultJSONResponse) VisitMapImportColumnsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInsightsRequestObject struct {
+}
+
+type GetInsightsResponseObject interface {
+	VisitGetInsightsResponse(w http.ResponseWriter) error
+}
+
+type GetInsights200JSONResponse Insights
+
+func (response GetInsights200JSONResponse) VisitGetInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInsights401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetInsights401JSONResponse) VisitGetInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInsightsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetInsightsdefaultJSONResponse) VisitGetInsightsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -5122,6 +5228,9 @@ type StrictServerInterface interface {
 	// MapImportColumns Say which field each column of an unrecognized file holds.
 	// (PUT /imports/{importId}/mapping)
 	MapImportColumns(ctx context.Context, request MapImportColumnsRequestObject) (MapImportColumnsResponseObject, error)
+	// GetInsights What the signed-in trainer's history shows.
+	// (GET /insights)
+	GetInsights(ctx context.Context, request GetInsightsRequestObject) (GetInsightsResponseObject, error)
 	// GetKeepSummary What the keep rules do with the collection.
 	// (GET /keep-summary)
 	GetKeepSummary(ctx context.Context, request GetKeepSummaryRequestObject) (GetKeepSummaryResponseObject, error)
@@ -5716,6 +5825,30 @@ func (sh *strictHandler) MapImportColumns(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MapImportColumnsResponseObject); ok {
 		if err := validResponse.VisitMapImportColumnsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInsights operation middleware
+func (sh *strictHandler) GetInsights(w http.ResponseWriter, r *http.Request) {
+	var request GetInsightsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInsights(ctx, request.(GetInsightsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInsights")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInsightsResponseObject); ok {
+		if err := validResponse.VisitGetInsightsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

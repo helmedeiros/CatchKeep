@@ -37,19 +37,20 @@ func newAPI(t *testing.T) *apiClient {
 	collection := apptest.NewCollectionStore()
 	teams := apptest.NewTeams(collection)
 	signIns := &apptest.SignInLog{}
+	keep := app.NewKeep(apptest.NewSetups(), collection, apptest.SpeciesCategories{"Mewtwo": domain.CategoryLegendary}, teams, ulidLike{}, clock)
 	return &apiClient{t: t, handler: httpapi.NewHandler(httpapi.Services{
 		Health:     app.NewHealth("test"),
 		Profiles:   app.NewProfiles(trainers, signIns, hasher, ulidLike{}, clock),
 		Sessions:   app.NewSessions(trainers, apptest.NewSessionStore(), signIns, hasher, apptest.NewSequentialTokens(), clock),
 		Imports:    app.NewImports(csvimport.NewPokeGenie(time.UTC), csvimport.Generic{}, collection, collection, &apptest.StorageRecorder{}, ulidLike{}, clock),
 		Collection: app.NewCollection(collection, collection, ulidLike{}, clock),
-		Keep:       app.NewKeep(apptest.NewSetups(), collection, apptest.SpeciesCategories{"Mewtwo": domain.CategoryLegendary}, teams, ulidLike{}, clock),
+		Keep:       keep,
 		Teams:      app.NewTeams(teams, collection, ulidLike{}, clock),
 		HostNames:  func() []string { return []string{hostAddress} },
 		Autostart:  app.NewAutostart(&apptest.Autostart{}),
 		Transfers:  app.NewTransfers(collection, collection, collection, &apptest.StorageRecorder{}, ulidLike{}, clock),
 		Backups:    app.NewBackups(&apptest.Backups{}, &apptest.BackupFolder{}, "test", clock),
-		History:    app.NewHistory(collection),
+		History:    app.NewHistory(collection, keep, clock),
 	})}
 }
 
