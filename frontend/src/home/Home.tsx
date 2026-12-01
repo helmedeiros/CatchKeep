@@ -1,4 +1,6 @@
+import { InsightsCard } from "../history/InsightsCard";
 import { RecentTransfers } from "../history/RecentTransfers";
+import { Timeline } from "../history/Timeline";
 import { type ReactNode, useState } from "react";
 import { Nav } from "../app/Nav";
 import { navigate, usePath } from "../app/router";
@@ -67,6 +69,14 @@ export function Home({
             ) : (
               <ImportFirst />
             )}
+          </Place>
+        );
+        break;
+      case "/history":
+        place = (
+          <Place title="History">
+            <InsightsCard />
+            <Timeline />
           </Place>
         );
         break;
@@ -178,6 +188,21 @@ function More({
     <Place title="More">
       {hasPokemon && <ImportCard hasPokemon />}
       {hasPokemon && <RecentTransfers />}
+      {hasPokemon && (
+        <a
+          href="/history"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/history");
+          }}
+          className={`${card} flex flex-col gap-1 hover:ring-2 hover:ring-accent`}
+        >
+          <span className="font-semibold">History</span>
+          <span className="text-sm text-muted">
+            Everything that came in and went out, and how fast storage fills.
+          </span>
+        </a>
+      )}
       <div className={card}>
         <DownloadMyBackup />
       </div>

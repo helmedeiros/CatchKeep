@@ -20,6 +20,9 @@
   --ck-good: #1f8a6e;
   --ck-warn: #c2562b;
   --ck-keepy: #bfe3dc;
+  /* Chart series, apart from status colours; checked for colour blindness. */
+  --ck-flow-in: #2a78d6;
+  --ck-flow-out: #eb6834;
   --ck-shadow: 0 1px 2px rgb(6 82 92 / 0.06), 0 8px 24px rgb(6 82 92 / 0.06);
 }
 
@@ -37,6 +40,8 @@
     --ck-good: #4fd18b;
     --ck-warn: #ff7a59;
     --ck-keepy: #ffd249;
+    --ck-flow-in: #3987e5;
+    --ck-flow-out: #d95926;
     --ck-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
   }
 }
@@ -55,6 +60,8 @@
   --color-line: var(--ck-line);
   --color-good: var(--ck-good);
   --color-warn: var(--ck-warn);
+  --color-flow-in: var(--ck-flow-in);
+  --color-flow-out: var(--ck-flow-out);
   --shadow-card: var(--ck-shadow);
 }
 
