@@ -97,6 +97,10 @@ type History interface {
 	// AttachStorage saves how full storage was after one of the trainer's
 	// events.
 	AttachStorage(ctx context.Context, trainer domain.TrainerID, eventID string, s domain.StorageSnapshot) error
+	// ListHistory returns up to limit of the trainer's entries, newest
+	// first, starting after the entry before ("" for the newest). An
+	// unknown before returns none.
+	ListHistory(ctx context.Context, trainer domain.TrainerID, before string, limit int) ([]domain.HistoryEntry, error)
 }
 
 // Revisions reads a trainer's revision (spec §5.1).

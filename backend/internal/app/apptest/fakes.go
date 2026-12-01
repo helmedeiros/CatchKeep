@@ -338,13 +338,17 @@ type CollectionStore struct {
 	pokemon  map[domain.TrainerID][]domain.Pokemon
 	mappings map[string]domain.ColumnMapping
 	// gone holds transferred Pokémon; events the transfer history.
-	gone      map[domain.PokemonID]domain.Pokemon
-	events    []domain.TransferEvent
-	imports   []domain.ImportEvent
-	changes   []domain.Change
-	storage   map[string]domain.StorageSnapshot
-	past      []domain.PastImport
-	revisions map[domain.TrainerID]int64
+	gone    map[domain.PokemonID]domain.Pokemon
+	events  []domain.TransferEvent
+	imports []domain.ImportEvent
+	changes []domain.Change
+	storage map[string]domain.StorageSnapshot
+	past    []domain.PastImport
+	// order holds history entry ids as recorded, to order same-time ones.
+	order []string
+	// protections holds the setting each protection change saved.
+	protections map[string]bool
+	revisions   map[domain.TrainerID]int64
 }
 
 // NewCollectionStore returns an empty store.
@@ -448,6 +452,7 @@ func (s *CollectionStore) Commit(_ context.Context, b domain.ImportBatch, add []
 	s.batches[b.ID] = b
 	s.pokemon[b.TrainerID] = append(s.pokemon[b.TrainerID], add...)
 	s.imports = append(s.imports, e)
+	s.order = append(s.order, e.ID)
 	return nil
 }
 
@@ -496,7 +501,12 @@ func (s *CollectionStore) SetProtected(_ context.Context, trainer domain.Trainer
 	}
 	owned[i].Protected = protected
 	s.pokemon[trainer] = owned
+	if s.protections == nil {
+		s.protections = map[string]bool{}
+	}
+	s.protections[c.ID] = protected
 	s.changes = append(s.changes, c)
+	s.order = append(s.order, c.ID)
 	return nil
 }
 
@@ -525,6 +535,7 @@ func (s *CollectionStore) RecordImport(_ context.Context, e domain.ImportEvent) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.imports = append(s.imports, e)
+	s.order = append(s.order, e.ID)
 	return nil
 }
 
@@ -534,6 +545,48 @@ func (s *CollectionStore) AttachStorage(_ context.Context, _ domain.TrainerID, e
 	defer s.mu.Unlock()
 	s.storage[eventID] = snapshot
 	return nil
+}
+
+// ListHistory implements ports.History from the imports, transfers and
+// changes recorded here, newest first by time.
+func (s *CollectionStore) ListHistory(_ context.Context, trainer domain.TrainerID, before string, limit int) ([]domain.HistoryEntry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var all []domain.HistoryEntry
+	for _, e := range s.imports {
+		if e.TrainerID == trainer {
+			all = append(all, domain.HistoryEntry{ID: e.ID, Kind: "import", At: e.At, Pokemon: e.Added, Changed: len(e.Changed), Backfilled: e.Backfilled})
+		}
+	}
+	for _, e := range s.events {
+		if e.TrainerID == trainer {
+			all = append(all, domain.HistoryEntry{ID: e.ID, Kind: string(e.Kind), At: e.At, Pokemon: e.Pokemon, Undoes: e.Undoes, UndoneBy: e.UndoneBy})
+		}
+	}
+	for _, c := range s.changes {
+		if c.TrainerID == trainer {
+			all = append(all, domain.HistoryEntry{ID: c.ID, Kind: string(c.Kind), At: c.At, Pokemon: c.Pokemon, Protected: s.protections[c.ID]})
+		}
+	}
+	for i := range all {
+		if snapshot, ok := s.storage[all[i].ID]; ok {
+			all[i].Storage = &snapshot
+		}
+	}
+	slices.SortStableFunc(all, func(a, b domain.HistoryEntry) int {
+		if c := b.At.Compare(a.At); c != 0 {
+			return c
+		}
+		return slices.Index(s.order, b.ID) - slices.Index(s.order, a.ID)
+	})
+	if before != "" {
+		i := slices.IndexFunc(all, func(e domain.HistoryEntry) bool { return e.ID == before })
+		if i < 0 {
+			return nil, nil
+		}
+		all = all[i+1:]
+	}
+	return all[:min(limit, len(all))], nil
 }
 
 // Storage returns the snapshot attached to an event.
@@ -568,6 +621,7 @@ func (s *CollectionStore) record(c domain.Change) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.changes = append(s.changes, c)
+	s.order = append(s.order, c.ID)
 }
 
 // Changes returns the hand-made changes recorded for trainer.
@@ -768,6 +822,7 @@ func (s *CollectionStore) Record(_ context.Context, e domain.TransferEvent, expe
 	}
 	s.pokemon[e.TrainerID] = list
 	s.events = append(s.events, e)
+	s.order = append(s.order, e.ID)
 	s.revisions[e.TrainerID]++
 	return e, nil
 }
@@ -792,6 +847,7 @@ func (s *CollectionStore) Undo(_ context.Context, trainer domain.TrainerID, even
 	undo.Pokemon, undo.Undoes = s.events[i].Pokemon, eventID
 	s.events[i].UndoneBy = undo.ID
 	s.events = append(s.events, undo)
+	s.order = append(s.order, undo.ID)
 	s.revisions[trainer]++
 	return undo, nil
 }

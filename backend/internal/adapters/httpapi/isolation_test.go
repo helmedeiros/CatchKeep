@@ -30,7 +30,7 @@ var sharedRoutes = []string{
 // trainerReads are the routes that show a trainer their own data.
 var trainerReads = []string{
 	"/collection", "/setup", "/history", "/plan?kind=limit", "/species-rules",
-	"/category-rules", "/teams", "/keep-summary", "/capacity-bands",
+	"/category-rules", "/teams", "/keep-summary", "/capacity-bands", "/timeline",
 }
 
 // signedInToo signs a second profile in on the same server.
@@ -73,6 +73,7 @@ func newSQLiteAPI(t *testing.T) *apiClient {
 		Autostart:  app.NewAutostart(&apptest.Autostart{}),
 		Transfers:  app.NewTransfers(transfers, collection, collection, storage, ids.NewULID(), clock),
 		Backups:    app.NewBackups(sqlite.NewBackups(store), &apptest.BackupFolder{}, "test", clock),
+		History:    app.NewHistory(transfers),
 	})}
 }
 

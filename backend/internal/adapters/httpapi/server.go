@@ -24,6 +24,7 @@ type Services struct {
 	Autostart  *app.Autostart
 	Transfers  *app.Transfers
 	Backups    *app.Backups
+	History    *app.History
 
 	// HostNames are this computer's names on the network (addresses and
 	// host names, without ports). Requests addressed to any other name are

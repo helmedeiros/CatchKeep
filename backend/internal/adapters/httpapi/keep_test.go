@@ -271,3 +271,39 @@ func TestTransfers_ConfirmUndoAndHistory(t *testing.T) {
 		t.Fatalf("history = %+v", history)
 	}
 }
+
+func TestTimeline_ShowsTheTrainersHistoryNewestFirst(t *testing.T) {
+	api := signedIn(t)
+	staged := decode[preview](t, api.doWithType(http.MethodPost, "/api/v1/imports", fixture(t), "text/csv").Body.Bytes())
+	wantStatus(t, api.do(http.MethodPost, "/api/v1/imports/"+staged.ID+"/commit", ""), http.StatusOK)
+	list := decode[struct{ Pokemon []struct{ ID string } }](t, api.do(http.MethodGet, "/api/v1/collection", "").Body.Bytes()).Pokemon
+	wantStatus(t, api.do(http.MethodPut, "/api/v1/collection/"+list[0].ID+"/protection", `{"protected":true}`), http.StatusOK)
+
+	rec := api.do(http.MethodGet, "/api/v1/timeline", "")
+	wantStatus(t, rec, http.StatusOK)
+
+	type entry struct {
+		Kind         string
+		PokemonCount int
+		Pokemon      []struct{ Species string }
+		Protected    *bool
+		ChangedCount *int
+	}
+	got := decode[struct {
+		Entries []entry
+		Next    *string
+	}](t, rec.Body.Bytes())
+	if len(got.Entries) != 2 || got.Next != nil {
+		t.Fatalf("timeline = %+v", got)
+	}
+	protect, imported := got.Entries[0], got.Entries[1]
+	if protect.Kind != "protection" || protect.Protected == nil || !*protect.Protected || protect.PokemonCount != 1 {
+		t.Fatalf("protection entry = %+v", protect)
+	}
+	if imported.Kind != "import" || imported.PokemonCount != len(list) || len(imported.Pokemon) != min(len(list), 10) || imported.ChangedCount == nil {
+		t.Fatalf("import entry = %+v, want %d Pokémon, at most 10 listed", imported, len(list))
+	}
+
+	api.cookie = nil
+	wantStatus(t, api.do(http.MethodGet, "/api/v1/timeline", ""), http.StatusUnauthorized)
+}
