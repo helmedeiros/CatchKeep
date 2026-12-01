@@ -471,6 +471,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in trainer's history, newest first, a page at a time.
+         * @description Imports, transfers and undos, protection, team, rule and setup changes. Pass a page's next as before to get the one after it.
+         */
+        get: operations["getTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plan": {
         parameters: {
             query?: never;
@@ -884,6 +904,46 @@ export interface components {
             id: string;
             species: string;
             cp?: number;
+        };
+        Timeline: {
+            entries: components["schemas"]["HistoryEntry"][];
+            /** @description Pass as before for the next page; absent at the end. */
+            next?: string;
+        };
+        HistoryEntry: {
+            id: string;
+            /** @enum {string} */
+            kind: "import" | "single" | "bulk" | "undo" | "protection" | "team" | "rules" | "setup";
+            /** Format: date-time */
+            at: string;
+            /** @description Pokémon the entry added, transferred or touched. */
+            pokemonCount: number;
+            /** @description The first of them. */
+            pokemon: components["schemas"]["TransferredPokemon"][];
+            /** @description For an import, Pokémon whose values it changed. */
+            changedCount?: number;
+            /** @description An import from before the history log, filled in later. */
+            backfilled?: boolean;
+            undoes?: string;
+            undoneBy?: string;
+            /** @description For a protection change, the new setting. */
+            protected?: boolean;
+            teamName?: string;
+            teamDeleted?: boolean;
+            setup?: components["schemas"]["Setup"];
+            storage?: components["schemas"]["StorageSnapshot"];
+        };
+        /** @description How full storage was right after an import, transfer or undo. */
+        StorageSnapshot: {
+            /** @description False before a setup; then only active is known. */
+            hasSetup: boolean;
+            capacity?: number;
+            inGameCount?: number;
+            limit?: number;
+            active: number;
+            kept?: number;
+            possibleTransfers?: number;
+            needsConfirmation?: number;
         };
         History: {
             events: components["schemas"]["TransferEvent"][];
@@ -1815,6 +1875,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["History"];
+                };
+            };
+            401: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getTimeline: {
+        parameters: {
+            query?: {
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timeline"];
                 };
             };
             401: components["responses"]["Error"];

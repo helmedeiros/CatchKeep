@@ -765,6 +765,32 @@ paths:
           $ref: "#/components/responses/Error"
         default:
           $ref: "#/components/responses/Error"
+  /timeline:
+    get:
+      tags: [collection]
+      operationId: getTimeline
+      summary: The signed-in trainer's history, newest first, a page at a time.
+      description: >-
+        Imports, transfers and undos, protection, team, rule and setup
+        changes. Pass a page's next as before to get the one after it.
+      security:
+        - session: []
+      parameters:
+        - name: before
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timeline"
+        "401":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /plan:
     get:
       tags: [keep]
@@ -1742,6 +1768,84 @@ components:
         species:
           type: string
         cp:
+          type: integer
+    Timeline:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+        next:
+          type: string
+          description: Pass as before for the next page; absent at the end.
+    HistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [id, kind, at, pokemonCount, pokemon]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [import, single, bulk, undo, protection, team, rules, setup]
+        at:
+          type: string
+          format: date-time
+        pokemonCount:
+          type: integer
+          description: Pokémon the entry added, transferred or touched.
+        pokemon:
+          type: array
+          maxItems: 10
+          description: The first of them.
+          items:
+            $ref: "#/components/schemas/TransferredPokemon"
+        changedCount:
+          type: integer
+          description: For an import, Pokémon whose values it changed.
+        backfilled:
+          type: boolean
+          description: An import from before the history log, filled in later.
+        undoes:
+          type: string
+        undoneBy:
+          type: string
+        protected:
+          type: boolean
+          description: For a protection change, the new setting.
+        teamName:
+          type: string
+        teamDeleted:
+          type: boolean
+        setup:
+          $ref: "#/components/schemas/Setup"
+        storage:
+          $ref: "#/components/schemas/StorageSnapshot"
+    StorageSnapshot:
+      type: object
+      additionalProperties: false
+      required: [hasSetup, active]
+      description: How full storage was right after an import, transfer or undo.
+      properties:
+        hasSetup:
+          type: boolean
+          description: False before a setup; then only active is known.
+        capacity:
+          type: integer
+        inGameCount:
+          type: integer
+        limit:
+          type: integer
+        active:
+          type: integer
+        kept:
+          type: integer
+        possibleTransfers:
+          type: integer
+        needsConfirmation:
           type: integer
     History:
       type: object

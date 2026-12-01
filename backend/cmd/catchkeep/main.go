@@ -222,6 +222,7 @@ func newRootHandler(cfg serveConfig, store *sqlite.Store, listen net.Addr) http.
 		Autostart:  app.NewAutostart(loginItem(cfg)),
 		Transfers:  app.NewTransfers(transfers, collection, collection, storage, ulids, clock),
 		Backups:    newBackups(cfg, store),
+		History:    app.NewHistory(transfers),
 	})
 	if cfg.webDir == "" {
 		return api

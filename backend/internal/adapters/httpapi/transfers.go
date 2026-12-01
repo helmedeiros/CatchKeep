@@ -100,3 +100,67 @@ func toTransferEvent(e domain.TransferEvent) TransferEvent {
 	}
 	return out
 }
+
+// timelinePokemon is how many of an entry's Pokémon the timeline lists.
+const timelinePokemon = 10
+
+func (s *server) GetTimeline(ctx context.Context, req GetTimelineRequestObject) (GetTimelineResponseObject, error) {
+	trainer, err := s.trainer(ctx)
+	if errors.Is(err, errNotSignedIn) {
+		return GetTimeline401JSONResponse{unauthenticated()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	before := ""
+	if req.Params.Before != nil {
+		before = *req.Params.Before
+	}
+	entries, next, err := s.services.History.Timeline(ctx, trainer, before)
+	if err != nil {
+		return nil, err
+	}
+	out := Timeline{Entries: make([]HistoryEntry, 0, len(entries))}
+	if next != "" {
+		out.Next = &next
+	}
+	for _, e := range entries {
+		out.Entries = append(out.Entries, toHistoryEntry(e))
+	}
+	return GetTimeline200JSONResponse(out), nil
+}
+
+func toHistoryEntry(e domain.HistoryEntry) HistoryEntry {
+	shown := e.Pokemon[:min(len(e.Pokemon), timelinePokemon)]
+	listed := toTransferEvent(domain.TransferEvent{Pokemon: shown}).Pokemon
+	out := HistoryEntry{Id: e.ID, Kind: HistoryEntryKind(e.Kind), At: e.At, PokemonCount: len(e.Pokemon), Pokemon: listed}
+	if e.Kind == "import" {
+		out.ChangedCount, out.Backfilled = &e.Changed, &e.Backfilled
+	}
+	if e.Undoes != "" {
+		out.Undoes = &e.Undoes
+	}
+	if e.UndoneBy != "" {
+		out.UndoneBy = &e.UndoneBy
+	}
+	switch domain.ChangeKind(e.Kind) {
+	case domain.ChangeProtection:
+		out.Protected = &e.Protected
+	case domain.ChangeTeam:
+		out.TeamName, out.TeamDeleted = &e.TeamName, &e.TeamDeleted
+	case domain.ChangeSetup:
+		if e.Setup != nil {
+			setup := toSetup(*e.Setup)
+			out.Setup = &setup
+		}
+	}
+	if s := e.Storage; s != nil {
+		snapshot := StorageSnapshot{HasSetup: s.HasSetup, Active: s.Active}
+		if s.HasSetup {
+			snapshot.Capacity, snapshot.InGameCount, snapshot.Limit = &s.Capacity, &s.InGameCount, &s.Limit
+			snapshot.Kept, snapshot.PossibleTransfers, snapshot.NeedsConfirmation = &s.Kept, &s.PossibleTransfers, &s.NeedsConfirmation
+		}
+		out.Storage = &snapshot
+	}
+	return out
+}

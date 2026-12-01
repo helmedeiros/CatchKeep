@@ -49,6 +49,7 @@ func newAPI(t *testing.T) *apiClient {
 		Autostart:  app.NewAutostart(&apptest.Autostart{}),
 		Transfers:  app.NewTransfers(collection, collection, collection, &apptest.StorageRecorder{}, ulidLike{}, clock),
 		Backups:    app.NewBackups(&apptest.Backups{}, &apptest.BackupFolder{}, "test", clock),
+		History:    app.NewHistory(collection),
 	})}
 }
 

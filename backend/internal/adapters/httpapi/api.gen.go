@@ -61,6 +61,42 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for HistoryEntryKind.
+const (
+	HistoryEntryKindBulk       HistoryEntryKind = "bulk"
+	HistoryEntryKindImport     HistoryEntryKind = "import"
+	HistoryEntryKindProtection HistoryEntryKind = "protection"
+	HistoryEntryKindRules      HistoryEntryKind = "rules"
+	HistoryEntryKindSetup      HistoryEntryKind = "setup"
+	HistoryEntryKindSingle     HistoryEntryKind = "single"
+	HistoryEntryKindTeam       HistoryEntryKind = "team"
+	HistoryEntryKindUndo       HistoryEntryKind = "undo"
+)
+
+// Valid indicates whether the value is a known member of the HistoryEntryKind enum.
+func (e HistoryEntryKind) Valid() bool {
+	switch e {
+	case HistoryEntryKindBulk:
+		return true
+	case HistoryEntryKindImport:
+		return true
+	case HistoryEntryKindProtection:
+		return true
+	case HistoryEntryKindRules:
+		return true
+	case HistoryEntryKindSetup:
+		return true
+	case HistoryEntryKindSingle:
+		return true
+	case HistoryEntryKindTeam:
+		return true
+	case HistoryEntryKindUndo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportPreviewSource.
 const (
 	Csv       ImportPreviewSource = "csv"
@@ -366,19 +402,19 @@ func (e TargetKind) Valid() bool {
 
 // Defines values for TransferEventKind.
 const (
-	Bulk   TransferEventKind = "bulk"
-	Single TransferEventKind = "single"
-	Undo   TransferEventKind = "undo"
+	TransferEventKindBulk   TransferEventKind = "bulk"
+	TransferEventKindSingle TransferEventKind = "single"
+	TransferEventKindUndo   TransferEventKind = "undo"
 )
 
 // Valid indicates whether the value is a known member of the TransferEventKind enum.
 func (e TransferEventKind) Valid() bool {
 	switch e {
-	case Bulk:
+	case TransferEventKindBulk:
 		return true
-	case Single:
+	case TransferEventKindSingle:
 		return true
-	case Undo:
+	case TransferEventKindUndo:
 		return true
 	default:
 		return false
@@ -616,6 +652,39 @@ type HealthStatus string
 type History struct {
 	Events []TransferEvent `json:"events"`
 }
+
+// HistoryEntry defines model for HistoryEntry.
+type HistoryEntry struct {
+	At time.Time `json:"at"`
+
+	// Backfilled An import from before the history log, filled in later.
+	Backfilled *bool `json:"backfilled,omitempty"`
+
+	// ChangedCount For an import, Pokémon whose values it changed.
+	ChangedCount *int             `json:"changedCount,omitempty"`
+	Id           string           `json:"id"`
+	Kind         HistoryEntryKind `json:"kind"`
+
+	// Pokemon The first of them.
+	Pokemon []TransferredPokemon `json:"pokemon"`
+
+	// PokemonCount Pokémon the entry added, transferred or touched.
+	PokemonCount int `json:"pokemonCount"`
+
+	// Protected For a protection change, the new setting.
+	Protected *bool  `json:"protected,omitempty"`
+	Setup     *Setup `json:"setup,omitempty"`
+
+	// Storage How full storage was right after an import, transfer or undo.
+	Storage     *StorageSnapshot `json:"storage,omitempty"`
+	TeamDeleted *bool            `json:"teamDeleted,omitempty"`
+	TeamName    *string          `json:"teamName,omitempty"`
+	Undoes      *string          `json:"undoes,omitempty"`
+	UndoneBy    *string          `json:"undoneBy,omitempty"`
+}
+
+// HistoryEntryKind defines model for HistoryEntry.Kind.
+type HistoryEntryKind string
 
 // HostInfo defines model for HostInfo.
 type HostInfo struct {
@@ -1031,6 +1100,20 @@ type SpeciesSearch struct {
 	Species string `json:"species"`
 }
 
+// StorageSnapshot How full storage was right after an import, transfer or undo.
+type StorageSnapshot struct {
+	Active   int  `json:"active"`
+	Capacity *int `json:"capacity,omitempty"`
+
+	// HasSetup False before a setup; then only active is known.
+	HasSetup          bool `json:"hasSetup"`
+	InGameCount       *int `json:"inGameCount,omitempty"`
+	Kept              *int `json:"kept,omitempty"`
+	Limit             *int `json:"limit,omitempty"`
+	NeedsConfirmation *int `json:"needsConfirmation,omitempty"`
+	PossibleTransfers *int `json:"possibleTransfers,omitempty"`
+}
+
 // StorageUse defines model for StorageUse.
 type StorageUse struct {
 	Capacity int `json:"capacity"`
@@ -1067,6 +1150,14 @@ type TeamInput struct {
 // Teams defines model for Teams.
 type Teams struct {
 	Teams []Team `json:"teams"`
+}
+
+// Timeline defines model for Timeline.
+type Timeline struct {
+	Entries []HistoryEntry `json:"entries"`
+
+	// Next Pass as before for the next page; absent at the end.
+	Next *string `json:"next,omitempty"`
 }
 
 // TransferEvent defines model for TransferEvent.
@@ -1170,6 +1261,11 @@ type GetPlanParams struct {
 // RestoreBackupParams defines parameters for RestoreBackup.
 type RestoreBackupParams struct {
 	Confirm *bool `form:"confirm,omitempty" json:"confirm,omitempty"`
+}
+
+// GetTimelineParams defines parameters for GetTimeline.
+type GetTimelineParams struct {
+	Before *string `form:"before,omitempty" json:"before,omitempty"`
 }
 
 // SetAutostartJSONRequestBody defines body for SetAutostart for application/json ContentType.
@@ -1327,6 +1423,9 @@ type ServerInterface interface {
 	// UpdateTeam Rename a team and replace its members.
 	// (PUT /teams/{teamId})
 	UpdateTeam(w http.ResponseWriter, r *http.Request, teamId string)
+	// GetTimeline The signed-in trainer's history, newest first, a page at a time.
+	// (GET /timeline)
+	GetTimeline(w http.ResponseWriter, r *http.Request, params GetTimelineParams)
 	// ConfirmTransfers Mark Pokémon as transferred in the game, all or none.
 	// (POST /transfers)
 	ConfirmTransfers(w http.ResponseWriter, r *http.Request)
@@ -2026,6 +2125,39 @@ func (siw *ServerInterfaceWrapper) UpdateTeam(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetTimeline operation middleware
+func (siw *ServerInterfaceWrapper) GetTimeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTimelineParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTimeline(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ConfirmTransfers operation middleware
 func (siw *ServerInterfaceWrapper) ConfirmTransfers(w http.ResponseWriter, r *http.Request) {
 
@@ -2214,6 +2346,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/transfers", wrapper.ConfirmTransfers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/transfers/{eventId}/undo", wrapper.UndoTransfer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/history", wrapper.GetHistory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/timeline", wrapper.GetTimeline)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/plan", wrapper.GetPlan)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/species-rules", wrapper.GetSpeciesRules)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/species-rules", wrapper.SaveSpeciesRules)
@@ -4704,6 +4837,59 @@ func (response UpdateTeamdefaultJSONResponse) VisitUpdateTeamResponse(w http.Res
 	return err
 }
 
+type GetTimelineRequestObject struct {
+	Params GetTimelineParams
+}
+
+type GetTimelineResponseObject interface {
+	VisitGetTimelineResponse(w http.ResponseWriter) error
+}
+
+type GetTimeline200JSONResponse Timeline
+
+func (response GetTimeline200JSONResponse) VisitGetTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTimeline401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetTimeline401JSONResponse) VisitGetTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTimelinedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetTimelinedefaultJSONResponse) VisitGetTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ConfirmTransfersRequestObject struct {
 	Body *ConfirmTransfersJSONRequestBody
 }
@@ -4990,6 +5176,9 @@ type StrictServerInterface interface {
 	// UpdateTeam Rename a team and replace its members.
 	// (PUT /teams/{teamId})
 	UpdateTeam(ctx context.Context, request UpdateTeamRequestObject) (UpdateTeamResponseObject, error)
+	// GetTimeline The signed-in trainer's history, newest first, a page at a time.
+	// (GET /timeline)
+	GetTimeline(ctx context.Context, request GetTimelineRequestObject) (GetTimelineResponseObject, error)
 	// ConfirmTransfers Mark Pokémon as transferred in the game, all or none.
 	// (POST /transfers)
 	ConfirmTransfers(ctx context.Context, request ConfirmTransfersRequestObject) (ConfirmTransfersResponseObject, error)
@@ -6020,6 +6209,32 @@ func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, team
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateTeamResponseObject); ok {
 		if err := validResponse.VisitUpdateTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTimeline operation middleware
+func (sh *strictHandler) GetTimeline(w http.ResponseWriter, r *http.Request, params GetTimelineParams) {
+	var request GetTimelineRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTimeline(ctx, request.(GetTimelineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTimeline")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTimelineResponseObject); ok {
+		if err := validResponse.VisitGetTimelineResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

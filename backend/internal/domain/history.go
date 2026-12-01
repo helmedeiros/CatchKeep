@@ -136,3 +136,29 @@ func (p PastImport) Event(id string) ImportEvent {
 	e.Backfilled = true
 	return e
 }
+
+// HistoryEntry is one entry of the history log as the timeline shows it.
+// Kind is an import, a transfer kind or a ChangeKind; the fields after
+// Pokemon are set for the kinds they belong to.
+type HistoryEntry struct {
+	ID   string
+	Kind string
+	At   time.Time
+	// Pokemon are those the entry added, transferred or touched.
+	Pokemon []Transferred
+	// Changed counts Pokémon an import changed; Backfilled marks an import
+	// rebuilt after the fact.
+	Changed    int
+	Backfilled bool
+	// Undoes and UndoneBy link a transfer and its undo.
+	Undoes, UndoneBy string
+	// Protected is the setting a protection change saved.
+	Protected bool
+	// TeamName and TeamDeleted describe a team change.
+	TeamName    string
+	TeamDeleted bool
+	// Setup is what a setup change saved.
+	Setup *Setup
+	// Storage is how full storage was after an import or transfer.
+	Storage *StorageSnapshot
+}
