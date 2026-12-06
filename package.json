@@ -17,7 +17,7 @@
     "demo": "npm --prefix frontend run build && make -C backend build && node docs/demo/record.mjs"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.4",
+    "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.2.4",
     "@redocly/cli": "2.78.0",
     "husky": "9.1.7",
